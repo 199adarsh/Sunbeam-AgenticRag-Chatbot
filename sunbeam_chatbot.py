@@ -41,3 +41,28 @@ docs = loader.load()
 courses_text = [doc.page_content for doc in docs]
 courses_metadata = [doc.metadata for doc in docs]
 courses_id = [f"C{i}" for i in range(1, 32)]
+
+embedding_model = OllamaEmbeddings(
+    model="qwen3-embedding:0.6b"
+)
+
+chat_model = ChatOllama(
+    model="huihui_ai/qwen3.5-abliterated:9b",
+    temperature=0,
+    reasoning=False,
+)
+
+if COURSE_DB.count() == 0:
+    document_vectors = embedding_model.embed_documents(courses_text)
+
+    COURSE_DB.add(
+        ids=courses_id,
+        metadatas=courses_metadata,
+        embeddings=document_vectors,
+        documents=courses_text
+    )
+
+    print("Documents embedded and stored.\n")
+
+else:
+    print("Documents already embedded.\n")
