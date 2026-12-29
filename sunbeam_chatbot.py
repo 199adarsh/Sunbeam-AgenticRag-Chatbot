@@ -80,3 +80,25 @@ aiAgent = create_agent(
         Use only retrieved context for course details.
         """
 )
+
+while True:
+    question = input("Ask a question : ")
+
+    if question == "exit":
+        break
+
+    embedded_question = embedding_model.embed_query(question)
+
+    retrived_results = COURSE_DB.query(
+        embedded_question,
+        n_results=3
+    )
+
+    prompt = f"Answer using context:\n{retrived_results}\n\nQuestion: {question}"
+
+    for chunk, metadata in aiAgent.stream(
+        {"messages": [("user", prompt)]},
+        stream_mode="messages"
+    ):
+        if chunk.content:
+            print(chunk.content, end="", flush=True)
