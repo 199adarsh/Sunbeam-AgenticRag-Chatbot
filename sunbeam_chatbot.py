@@ -71,3 +71,12 @@ if COURSE_DB.count() == 0:
 
 else:
     print("Documents already embedded.\n")
+
+aiAgent = create_agent(
+    model=chat_model,
+    tools=tools,
+    system_prompt="""
+        You are Sunbeam, a course assistant.
+        Use only retrieved context for course details.
+        """
+)
