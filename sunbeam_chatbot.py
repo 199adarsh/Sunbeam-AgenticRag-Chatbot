@@ -46,10 +46,15 @@ embedding_model = OllamaEmbeddings(
     model="qwen3-embedding:0.6b"
 )
 
-chat_model = ChatOllama(
-    model="huihui_ai/qwen3.5-abliterated:9b",
-    temperature=0,
-    reasoning=False,
+# chat_model = ChatOllama(
+#     model="huihui_ai/qwen3.5-abliterated:9b",
+#     temperature=0,
+#     reasoning=False,
+# )
+
+chat_model = init_chat_model(
+    model="groq:qwen/qwen3.8-27b",
+    api_key=os.getenv("GROQ_API_KEY")
 )
 
 if COURSE_DB.count() == 0:
