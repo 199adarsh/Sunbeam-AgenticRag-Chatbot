@@ -16,7 +16,9 @@ VECTDB_PATH = r"D:\PROJECTS\agentic_ai\Day_10\sunbeam_courses\chromadb"
 db = chromadb.PersistentClient(VECTDB_PATH)
 
 VECT_COLLECTION = "courses"
+
 COURSE_DB = db.get_or_create_collection(VECT_COLLECTION)
+
 
 @tool
 def get_datetime() -> str:
@@ -24,7 +26,9 @@ def get_datetime() -> str:
     print("[DateTime Tool Called]")
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+
 tools = [get_datetime]
+
 
 folder_path = r"D:\PROJECTS\agentic_ai\Day_10\sunbeam_courses"
 folder = Path(folder_path)
@@ -42,6 +46,7 @@ courses_text = [doc.page_content for doc in docs]
 courses_metadata = [doc.metadata for doc in docs]
 courses_id = [f"C{i}" for i in range(1, 32)]
 
+
 embedding_model = OllamaEmbeddings(
     model="qwen3-embedding:0.6b"
 )
@@ -52,9 +57,10 @@ embedding_model = OllamaEmbeddings(
 #     reasoning=False,
 # )
 
+
 chat_model = init_chat_model(
     model="groq:qwen/qwen3.8-27b",
-    api_key=os.getenv("GROQ_API_KEY")
+    api_key =os.getenv("GROQ_API_KEY") 
 )
 
 if COURSE_DB.count() == 0:
@@ -71,6 +77,7 @@ if COURSE_DB.count() == 0:
 
 else:
     print("Documents already embedded.\n")
+
 
 aiAgent = create_agent(
     model=chat_model,
@@ -90,7 +97,8 @@ aiAgent = create_agent(
         - Return only the final answer.
         - Keep answers short.
         """
-)
+    )
+
 
 while True:
     question = input("Ask a question : ")
@@ -102,7 +110,7 @@ while True:
 
     retrived_results = COURSE_DB.query(
         embedded_question,
-        n_results=3
+        n_results=5
     )
 
     prompt = f"""
@@ -132,6 +140,9 @@ while True:
         - Do not repeat the question.
         - Do not show reasoning or tool calls and internal tool call prints.
         - Return only the final answer.
+        
+        Tools : 
+        {tools}
 
         Context:
         {retrived_results}
@@ -143,9 +154,12 @@ while True:
     """
 
     print("\nAnswer:\n")
+
     for chunk, metadata in aiAgent.stream(
         {"messages": [("user", prompt)]},
         stream_mode="messages"
     ):
-        if metadata.get("langgraph_node") == "model" and chunk.content:
+        if metadata.get("langgraph_node") == "model" and chunk.content and not chunk.tool_call_chunks:
             print(chunk.content, end="", flush=True)
+
+    print("\n" + "_" * 30, "\n")
