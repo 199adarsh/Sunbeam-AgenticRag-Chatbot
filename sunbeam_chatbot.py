@@ -77,7 +77,18 @@ aiAgent = create_agent(
     tools=tools,
     system_prompt="""
         You are Sunbeam, a course assistant.
-        Use only retrieved context for course details.
+        For questions about today, current time, or whether a course
+        is running, call get_datetime before answering.
+        Never guess the current date.
+        Rules:
+        - Call get_datetime for time-sensitive questions.
+        - Never guess the current date or time.
+        - Use tool results only as internal reference.
+        - Never expose raw tool outputs.
+        - Never mention tool names or internal operations.
+        - Use only retrieved context for course details.
+        - Return only the final answer.
+        - Keep answers short.
         """
 )
 
@@ -94,8 +105,26 @@ while True:
         n_results=3
     )
 
-    prompt = f"Answer using context:\n{retrived_results}\n\nQuestion: {question}"
+    prompt = f"""
+        Answer the question using only the context below.
 
+        Rules:
+        - Return only the requested information.
+        - Ignore unrelated courses.
+        - Never mix details from different courses.
+        - Never assume admissions are open without evidence.
+        - Use get_datetime for time-sensitive questions.
+        - If information is missing, say:
+          "Requested information is not available."
+
+        Context:
+        {retrived_results}
+
+        Question:
+        {question}
+    """
+
+    print("\nAnswer:\n")
     for chunk, metadata in aiAgent.stream(
         {"messages": [("user", prompt)]},
         stream_mode="messages"
