@@ -116,12 +116,30 @@ while True:
         - Use get_datetime for time-sensitive questions.
         - If information is missing, say:
           "Requested information is not available."
+        - Use plain text and short bullet points.
+        - No Markdown, introductions, or conclusions.
+
+        Output format:
+        - Plain text only.
+        - No Markdown, bold, tables, or emojis.
+        - No greetings, introductions, or conclusions.
+        - Use "- " for bullet points.
+        - Maximum 80 characters per line.
+        - Maximum 3 sentences per paragraph.
+        - Separate paragraphs with one blank line.
+        - Use "Label: Value" for course details.
+        - Use DD-MMM-YYYY for dates.
+        - Do not repeat the question.
+        - Do not show reasoning or tool calls and internal tool call prints.
+        - Return only the final answer.
 
         Context:
         {retrived_results}
 
         Question:
         {question}
+
+        Answer:
     """
 
     print("\nAnswer:\n")
@@ -129,5 +147,5 @@ while True:
         {"messages": [("user", prompt)]},
         stream_mode="messages"
     ):
-        if chunk.content:
+        if metadata.get("langgraph_node") == "model" and chunk.content:
             print(chunk.content, end="", flush=True)
