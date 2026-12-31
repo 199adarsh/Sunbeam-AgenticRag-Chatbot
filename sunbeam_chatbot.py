@@ -110,7 +110,7 @@ while True:
 
     retrived_results = COURSE_DB.query(
         embedded_question,
-        n_results=4
+        n_results=3
     )
 
     prompt = f"""
