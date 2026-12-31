@@ -140,7 +140,7 @@ SUNBEAM_AI_CHATBOT/
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/shahidbagwan085-ui/SUNBEAM_AI_CHATBOT.git
+git clone https://github.com/199adarsh/SUNBEAM_AI_CHATBOT.git
 ```
 
 ### 2. Navigate to the Project Directory
@@ -187,20 +187,6 @@ streamlit run app.py
 
 The application will open in your browser.
 
-## 💬 Example Questions
-
-Users can ask questions such as:
-
-- What courses are available at Sunbeam?
-- Explain the AI Engineering Program.
-- What is the duration of the Python Development course?
-- What are the prerequisites for the Data Science course?
-- Which courses cover Generative AI?
-- What technologies are taught in the course?
-- Which course is suitable for beginners?
-- Tell me about the available internship programs.
-- Compare the Python and Java courses.
-
 ## 🎯 Project Objective
 
 The main objective of this project is to build an intelligent course information assistant that uses RAG to provide relevant and context-based answers.
@@ -216,16 +202,7 @@ It demonstrates the practical implementation of:
 - Conversational AI
 - Streamlit application development
 
-## 🔮 Future Enhancements
 
-- [ ] Add support for more Sunbeam course categories.
-- [ ] Display course links with chatbot responses.
-- [ ] Add course comparison functionality.
-- [ ] Implement conversation history.
-- [ ] Improve retrieval accuracy.
-- [ ] Add source references to generated answers.
-- [ ] Deploy the application online.
-- [ ] Add voice-based interaction.
 
 ## ⚠️ Disclaimer
 
@@ -233,14 +210,13 @@ This is an educational project developed for learning and demonstrating AI, LLM,
 
 Course information is sourced from the publicly available official Sunbeam Institute website. Users should verify the latest fees, batches, schedules, and admission details directly with Sunbeam.
 
-## 👨‍💻 Developer
+## 👨‍💻 Developers
 
 **Shahid Bagwan**
-
-AI & Data Science Student | Developer
+**Adarsh Herwade**
 
 - GitHub: [@shahidbagwan085-ui](https://github.com/shahidbagwan085-ui)
-
+- GitHub: [@199adarsh](https://github.com/199adarsh)
 ---
 
 ⭐ If you find this project interesting, consider giving the repository a star!
