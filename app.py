@@ -1,72 +1,66 @@
 import os
+from pathlib import Path
+from datetime import datetime
+
 import streamlit as st
 import chromadb
 
-from pathlib import Path
-from datetime import datetime
 from dotenv import load_dotenv
-
 from langchain_docling.loader import DoclingLoader, ExportType
 from langchain_ollama import OllamaEmbeddings
 from langchain.chat_models import init_chat_model
 from langchain.tools import tool
 from langchain.agents import create_agent
-# ==========================================
-# CONFIGURATION
-# ==========================================
+
 load_dotenv()
+
+# Configuration
+BASE_DIR = Path(__file__).parent
+COURSE_FOLDER = BASE_DIR / "sunbeam_courses"
+VECTDB_PATH = COURSE_FOLDER / "chromadb"
+
 st.set_page_config(
     page_title="Sunbeam AI Chatbot",
     page_icon="🎓",
     layout="centered"
 )
-BASE_DIR = Path(__file__).parent
 
-COURSE_FOLDER = str(BASE_DIR / "sunbeam_courses")
-VECTDB_PATH = str(BASE_DIR / "sunbeam_courses" / "chromadb")
-VECT_COLLECTION = "courses"
-# ==========================================
-# DATETIME TOOL
-# ==========================================
+
+# Date and time tool
 @tool
 def get_datetime() -> str:
     """Returns the current system date and time."""
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-# ==========================================
-# INITIALIZE MODELS AND DATABASE
-# ==========================================
+
+
+tools = [get_datetime]
+
+
+# Initialize chatbot
 @st.cache_resource
 def initialize_chatbot():
-    # Check API key
-    groq_key = os.getenv("GROQ_API_KEY")
-    if not groq_key:
-        raise ValueError("GROQ_API_KEY is missing in .env file.")
-    # Initialize ChromaDB
-    db = chromadb.PersistentClient(path=VECTDB_PATH)
-    course_db = db.get_or_create_collection(
-        name=VECT_COLLECTION
-    )
-    # Initialize embedding model
+
+    if not os.getenv("GROQ_API_KEY"):
+        raise ValueError("GROQ_API_KEY not found in .env file.")
+
+    files = [str(file) for file in COURSE_FOLDER.glob("*.txt")]
+
+    if not files:
+        raise FileNotFoundError("No TXT course files found.")
+
+    db = chromadb.PersistentClient(path=str(VECTDB_PATH))
+    course_db = db.get_or_create_collection("courses")
+
     embedding_model = OllamaEmbeddings(
         model="qwen3-embedding:0.6b"
     )
-    # Initialize Groq LLM
+
     chat_model = init_chat_model(
         model="groq:qwen/qwen3.8-27b",
-        api_key=groq_key,
-        temperature=0
+        api_key=os.getenv("GROQ_API_KEY")
     )
-    # Load and store course documents if collection is empty
+
     if course_db.count() == 0:
-        folder = Path(COURSE_FOLDER)
-        files = [
-            str(file)
-            for file in folder.glob("*.txt")
-        ]
-        if not files:
-            raise FileNotFoundError(
-                f"No TXT course files found in {COURSE_FOLDER}"
-            )
 
         loader = DoclingLoader(
             file_path=files,
@@ -75,71 +69,76 @@ def initialize_chatbot():
 
         docs = loader.load()
 
-        courses_text = [
-            doc.page_content
-            for doc in docs
-        ]
-        courses_metadata = [
-            {
-                str(key): value
-                for key, value in doc.metadata.items()
-                if isinstance(value, (str, int, float, bool))
-            }
-            for doc in docs
-        ]
-        courses_id = [
-            f"C{i}"
-            for i in range(1, len(docs) + 1)
-        ]
+        courses_text = [doc.page_content for doc in docs]
+        courses_metadata = [doc.metadata for doc in docs]
+        courses_id = [f"C{i}" for i in range(1, len(docs) + 1)]
+
         document_vectors = embedding_model.embed_documents(
             courses_text
         )
+
         course_db.add(
             ids=courses_id,
             metadatas=courses_metadata,
             embeddings=document_vectors,
             documents=courses_text
         )
-    # Create LangChain Agent
+
     ai_agent = create_agent(
         model=chat_model,
-        tools=[get_datetime],
+        tools=tools,
         system_prompt="""
-        You are Sunbeam, a helpful course assistant.
+        You are Sunbeam, a course assistant.
+
+        For questions about today, current time, or whether a course
+        is running, call get_datetime before answering.
+
         Rules:
-        - Answer course questions using only the provided context.
-        - Never guess course details, fees or dates.
-        - For time-sensitive questions, call get_datetime.
+        - Call get_datetime for time-sensitive questions.
         - Never guess the current date or time.
-        - Never expose internal tool operations.
-        - If information is missing, say:
-          Requested information is not available.
-        - Keep answers short and clear.
+        - Never expose raw tool outputs.
+        - Never mention tool names or internal operations.
+        - Use only retrieved context for course details.
+        - Return only the final answer.
+        - Keep answers short.
         """
     )
-    return embedding_model, course_db, ai_agent
-# ==========================================
-# RETRIEVE COURSE INFORMATION
-# ==========================================
-def retrieve_courses(question, embedding_model, course_db):
-    embedded_question = embedding_model.embed_query(
-        question
-    )
-    retrieved_results = course_db.query(
+
+    return course_db, embedding_model, ai_agent
+
+
+# Retrieve course context
+def retrieve_courses(question, course_db, embedding_model):
+
+    embedded_question = embedding_model.embed_query(question)
+
+    results = course_db.query(
         query_embeddings=[embedded_question],
         n_results=3
     )
-    documents = retrieved_results.get("documents", [[]])[0]
+
+    documents = results.get("documents", [[]])[0]
+
     if not documents:
-        return "No relevant course information found."
-    context = "\n\n".join(documents)
-    return context
-# ==========================================
-# STREAM AGENT RESPONSE
-# ==========================================
-def generate_response(question, context, ai_agent):
+        return ""
+
+    return "\n\n".join(documents)
+
+
+# Generate response
+def generate_response(question, course_db, embedding_model, ai_agent):
+
+    retrieved_results = retrieve_courses(
+        question,
+        course_db,
+        embedding_model
+    )
+
+    if not retrieved_results:
+        return "Requested information is not available."
+
     prompt = f"""
-    Answer the question using only the course context below.
+    Answer the question using only the context below.
 
     Rules:
     - Return only the requested information.
@@ -150,96 +149,114 @@ def generate_response(question, context, ai_agent):
     - If information is missing, say:
       "Requested information is not available."
     - Use plain text and short bullet points.
-    - Do not show reasoning or internal tool calls.
-    - Keep the answer concise.
+    - No introductions or conclusions.
+    - Use DD-MMM-YYYY for dates.
+    - Do not repeat the question.
+    - Do not show reasoning or tool calls.
+    - Return only the final answer.
 
-    Course Context:
-    {context}
+    Context:
+    {retrieved_results}
 
     Question:
     {question}
+
+    Answer:
     """
+
+    response = ""
 
     for chunk, metadata in ai_agent.stream(
         {"messages": [("user", prompt)]},
         stream_mode="messages"
     ):
-        if metadata.get("langgraph_node") == "model":
-            if chunk.content and not chunk.tool_call_chunks:
-                if isinstance(chunk.content, str):
-                    yield chunk.content
-# ==========================================
-# STREAMLIT USER INTERFACE
-# ==========================================
+
+        if (
+            metadata.get("langgraph_node") == "model"
+            and chunk.content
+            and not chunk.tool_call_chunks
+        ):
+            response += chunk.content
+
+    return response
+
+
+# Streamlit interface
 st.title("🎓 Sunbeam AI Chatbot")
+
 st.caption(
-    "Your AI assistant for Sunbeam courses, "
-    "syllabus, duration and course information."
+    "Ask questions about Sunbeam courses, internships, "
+    "syllabus, fees and eligibility."
 )
-st.divider()
-# Initialize chatbot
+
 try:
     with st.spinner("Initializing Sunbeam AI Assistant..."):
-        embedding_model, course_db, ai_agent = initialize_chatbot()
-    st.success("Sunbeam AI Assistant is ready!")
+
+        course_db, embedding_model, ai_agent = initialize_chatbot()
+
+    st.success("AI Assistant is ready!")
 
 except Exception as e:
     st.error(f"Initialization Error: {e}")
     st.stop()
-# Initialize chat history
+
+
+# Chat history
 if "messages" not in st.session_state:
     st.session_state.messages = []
+
+
 # Sidebar
 with st.sidebar:
+
     st.header("Sunbeam AI")
-    st.write("Ask me anything about Sunbeam courses.")
+    st.write("Course Information Assistant")
+
     if st.button("Clear Chat", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
-    st.divider()
-    st.caption("Powered by LangChain, Groq, Ollama and ChromaDB.")
-# Display previous messages
+
+
+# Display chat history
 for message in st.session_state.messages:
+
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
+
+
 # User input
-question = st.chat_input(
-    "Ask something about Sunbeam courses..."
-)
+question = st.chat_input("Ask about Sunbeam courses...")
+
+
 if question:
-    # Display user message
-    st.session_state.messages.append(
-        {
-            "role": "user",
-            "content": question
-        }
-    )
+
+    st.session_state.messages.append({
+        "role": "user",
+        "content": question
+    })
+
     with st.chat_message("user"):
         st.markdown(question)
-    # Generate assistant response
+
     with st.chat_message("assistant"):
-        try:
-            context = retrieve_courses(
-                question,
-                embedding_model,
-                course_db
-            )
-            answer = st.write_stream(
-                generate_response(
+
+        with st.spinner("Searching course information..."):
+
+            try:
+                answer = generate_response(
                     question,
-                    context,
+                    course_db,
+                    embedding_model,
                     ai_agent
                 )
-            )
-            if not answer:
-                answer = "Requested information is not available."
+
                 st.markdown(answer)
 
-            st.session_state.messages.append(
-                {
-                    "role": "assistant",
-                    "content": answer
-                }
-            )
-        except Exception as e:
-            st.error(f"Chatbot Error: {e}")
+            except Exception as e:
+                answer = f"Error generating response: {e}"
+                st.error(answer)
+
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": answer
+    })
