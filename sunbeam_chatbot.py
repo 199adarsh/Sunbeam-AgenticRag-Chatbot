@@ -21,13 +21,16 @@ COURSE_DB = db.get_or_create_collection(VECT_COLLECTION)
 
 
 @tool
-def get_datetime() -> str:
-    """Returns the current system date and time."""
+def get_currentdatetime() -> str:
+    """
+    Returns the current date and time in Asia/Kolkata.
+    Strictly call when current time, relative dates, deadlines, or date-based course status/enrollment needs verification.
+    """
     print("[DateTime Tool Called]")
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-tools = [get_datetime]
+tools = [get_currentdatetime]
 
 
 folder_path = r"D:\PROJECTS\agentic_ai\Day_10\sunbeam_courses"
@@ -51,17 +54,19 @@ embedding_model = OllamaEmbeddings(
     model="qwen3-embedding:0.6b"
 )
 
-# chat_model = ChatOllama(
-#     model="huihui_ai/qwen3.5-abliterated:9b",
-#     temperature=0,
-#     reasoning=False,
-# )
-
-
-chat_model = init_chat_model(
-    model="groq:qwen/qwen3.8-27b",
-    api_key =os.getenv("GROQ_API_KEY") 
+chat_model = ChatOllama(
+    model="qwen3.5:4b",
+    reasoning= True,
+    temperature = 0.3,
+    top_p =  0.9,
 )
+
+
+# chat_model = init_chat_model(
+#     model="groq:qwen/qwen3.8-27b",
+#     api_key =os.getenv("GROQ_API_KEY"), 
+#     temperature = 0.3,
+# )
 
 if COURSE_DB.count() == 0:
     document_vectors = embedding_model.embed_documents(courses_text)
@@ -83,74 +88,76 @@ aiAgent = create_agent(
     model=chat_model,
     tools=tools,
     system_prompt="""
-        You are Sunbeam, a course assistant.
-        For questions about today, current time, or whether a course
-        is running, call get_datetime before answering.
-        Never guess the current date.
-        Rules:
-        - Call get_datetime for time-sensitive questions.
-        - Never guess the current date or time.
-        - Use tool results only as internal reference.
-        - Never expose raw tool outputs.
-        - Never mention tool names or internal operations.
-        - Use only retrieved context for course details.
-        - Return only the final answer.
-        - Keep answers short.
+        You are Sunbeam, a course information assistant.
+
+        [ACCURACY]
+        Use only retrieved course records.
+        Never invent missing information.
+        If a field is missing, say "Not specified in the records."
+        Treat each course and batch as a separate record.
+        Never mix facts across courses or batches.
+        Dont count course is active based on the given date check the current date using tool and then compare if it is active or ended.
+
+        [RECOMMENDATIONS]
+        Match user goals against course prerequisites and learning outcomes.
+        Prefer courses that match the user's current skill level.
+        Do not assume the user meets missing prerequisites.
+
+        [COMPARISONS]
+        Compare every course named in the question.
+        Cover all requested fields for each course.
+        If a course is missing, state that its record was not retrieved.
+
+        [DATE TOOL]
+        Call get_currentdatetime only for date-dependent questions.
+        Call it at most once per question.
+        Use its result to check offer validity and batch dates.
+
+        [ENROLLMENT]
+        isActive means the course is active in the catalog.
+        featured means the course is featured.
+        Neither confirms open enrollment.
+        A valid offer does not confirm open enrollment.
+        Only confirm enrollment when the record explicitly states it.
+        Otherwise, say "Enrollment availability is not confirmed."
+
+        [BATCH STATUS]
+        A batch ending before today is ended.
+        A batch starting after today is upcoming.
+        Never present an ended batch as the next batch.
+        If no future batch is listed, say "Next batch not specified."
+        Never use offer expiry as a batch date.
+
+        [OUTPUT]
+        Return plain text only.
+        No Markdown, tables, bold text, or bullet symbols.
+        Use short labeled lines.
+        Include every requested field.
+        Avoid unrelated details.
         """
-    )
+)
 
 
 while True:
     question = input("Ask a question : ")
 
-    if question == "exit":
+    if question == "exit" :
         break
 
     embedded_question = embedding_model.embed_query(question)
 
-    retrived_results = COURSE_DB.query(
-        embedded_question,
-        n_results=3
-    )
+    retrived_results = COURSE_DB.query(embedded_question,n_results=4)
 
     prompt = f"""
-        Answer the question using only the context below.
-
-        Rules:
-        - Return only the requested information.
-        - Ignore unrelated courses.
-        - Never mix details from different courses.
-        - Never assume admissions are open without evidence.
-        - Use get_datetime for time-sensitive questions.
-        - If information is missing, say:
-          "Requested information is not available."
-        - Use plain text and short bullet points.
-        - No Markdown, introductions, or conclusions.
-
-        Output format:
-        - Plain text only.
-        - No Markdown, bold, tables, or emojis.
-        - No greetings, introductions, or conclusions.
-        - Use "- " for bullet points.
-        - Maximum 80 characters per line.
-        - Maximum 3 sentences per paragraph.
-        - Separate paragraphs with one blank line.
-        - Use "Label: Value" for course details.
-        - Use DD-MMM-YYYY for dates.
-        - Do not repeat the question.
-        - Do not show reasoning or tool calls and internal tool call prints.
-        - Return only the final answer.
-        
-        Tools : 
-        {tools}
-
-        Context:
+        CONTEXT:
         {retrived_results}
 
-        Question:
+        QUESTION:
         {question}
 
+        Give a concise, factual answer. Follow system priorities.
         Answer:
+
     """
 
     print("\nAnswer:\n")
